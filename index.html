@@ -10,9 +10,31 @@ var TEN_GOI    = "anh Nhân";
 var CHU_KY     = "Văn Hùng";
 // =============================
 
-Office.onReady(function () {});
+var daGoi = false;
+
+function bao(msg, loai) {
+  try {
+    Office.context.mailbox.item.notificationMessages.replaceAsync("xacnhan", {
+      type: loai || Office.MailboxEnums.ItemNotificationMessageType.ErrorMessage,
+      message: String(msg).substring(0, 150)
+    });
+  } catch (e) {}
+}
+function xoaBao() {
+  try { Office.context.mailbox.item.notificationMessages.removeAsync("xacnhan"); } catch (e) {}
+}
+
+Office.onReady(function () {
+  setTimeout(function () {
+    if (!daGoi) bao("Xác nhận trình: add-in đã tải nhưng nút chưa gọi được chức năng.");
+  }, 4000);
+});
 
 function taoXacNhan(event) {
+  daGoi = true;
+  var xong = false;
+  function ketThuc() { if (!xong) { xong = true; try { event.completed(); } catch (e) {} } }
+
   try {
     var mailbox = Office.context.mailbox, item = mailbox.item;
     var toi = (mailbox.userProfile.emailAddress || "").toLowerCase();
@@ -29,17 +51,32 @@ function taoXacNhan(event) {
     });
 
     var an = noiDung.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-    mailbox.displayNewMessageForm({
+    var data = {
       toRecipients: [NGUOI_NHAN],
       ccRecipients: cc,
       subject: "RE: " + tieuDeGoc,
       htmlBody: '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">' +
                 "Em chào " + TEN_GOI + ",<br>Em xác nhận khoản TRÌNH " + an +
                 " theo email.<br><br>Em cảm ơn anh,<br>" + CHU_KY + "</div>"
-    });
-  } catch (e) { console.error(e); }
-  event.completed();
+    };
+
+    if (typeof mailbox.displayNewMessageFormAsync === "function") {
+      mailbox.displayNewMessageFormAsync(data, function (kq) {
+        if (kq.status === Office.AsyncResultStatus.Failed) bao("Xác nhận trình - lỗi mở thư: " + kq.error.message);
+        else xoaBao();
+        ketThuc();
+      });
+    } else {
+      mailbox.displayNewMessageForm(data);
+      xoaBao();
+      ketThuc();
+    }
+  } catch (e) {
+    bao("Xác nhận trình - lỗi: " + (e && e.message ? e.message : e));
+    ketThuc();
+  }
 }
+
 if (Office.actions) Office.actions.associate("taoXacNhan", taoXacNhan);
 </script>
 </head>
