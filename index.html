@@ -9,6 +9,7 @@ var NGUOI_NHAN = "thiennhan@nanoco.com.vn";
 var TEN_GOI    = "anh Nhân";
 var CHU_KY     = "Văn Hùng";
 var THEM_NGUOI_GUI_VAO_CC = false; // đổi thành true nếu muốn CC cả người gửi email gốc
+var KIEU_CHU   = "font-family:Aptos,Calibri,Arial,sans-serif;font-size:12pt;color:#000000";
 // =============================
 
 var KHOA = "xacnhan_cho";
@@ -46,21 +47,22 @@ function taoXacNhan(event) {
       if (e && !daCo[e]) { daCo[e] = true; cc.push(r.emailAddress); }
     });
 
-    try { localStorage.setItem(KHOA, JSON.stringify({ to: [NGUOI_NHAN], cc: cc, t: Date.now() })); } catch (e) {}
-
     var an = noiDung.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-    var html = '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">' +
+    var html = '<div style="' + KIEU_CHU + '">' +
                "Em chào " + TEN_GOI + ",<br><br>" +
                "Em xác nhận khoản " + an + " theo email.<br><br>" +
                "Em cảm ơn anh,<br>" + CHU_KY + "</div>";
 
+    // Ghi nhớ người nhận và nội dung, để chèn khi thư trả lời mở ra
+    localStorage.setItem(KHOA, JSON.stringify({ to: [NGUOI_NHAN], cc: cc, html: html, t: Date.now() }));
+
     if (typeof item.displayReplyAllFormAsync === "function") {
-      item.displayReplyAllFormAsync({ htmlBody: html }, function (kq) {
+      item.displayReplyAllFormAsync("", function (kq) {
         if (kq.status === Office.AsyncResultStatus.Failed) bao("Xác nhận trình - lỗi: " + kq.error.message);
         ketThuc();
       });
     } else {
-      item.displayReplyAllForm({ htmlBody: html });
+      item.displayReplyAllForm("");
       ketThuc();
     }
   } catch (e) {
@@ -69,7 +71,34 @@ function taoXacNhan(event) {
   }
 }
 
-// ---- Tự chạy khi thư trả lời vừa mở: sửa lại Tới và CC ----
+// ---- Chèn nội dung vào đúng dòng trống Outlook tạo sẵn ----
+function chenNoiDung(item, khoi, xong) {
+  item.body.getAsync(Office.CoercionType.Html, function (kq) {
+    if (kq.status !== Office.AsyncResultStatus.Succeeded) {
+      item.body.prependAsync(khoi, { coercionType: Office.CoercionType.Html }, function () { xong(); });
+      return;
+    }
+    var h = kq.value || "";
+    var mBody = /<body[^>]*>/i.exec(h);
+    var batDau = mBody ? mBody.index + mBody[0].length : 0;
+    var phanSau = h.substring(batDau);
+
+    // Chỉ tìm dòng trống nằm trước phần trích dẫn thư cũ
+    var mRanh = /id="?appendonsend|<hr\b|divRplyFwdMsg/i.exec(phanSau);
+    var gioiHan = mRanh ? mRanh.index : 2000;
+    var dongTrong = /<(div|p)\b[^>]*>(?:\s|&nbsp;|<br\s*\/?>|<\/?span\b[^>]*>|<\/?font\b[^>]*>|<\/?o:p>)*<\/\1>/i;
+    var m = dongTrong.exec(phanSau);
+
+    if (m && m.index < gioiHan) {
+      h = h.substring(0, batDau) + phanSau.substring(0, m.index) + khoi + phanSau.substring(m.index + m[0].length);
+    } else {
+      h = h.substring(0, batDau) + khoi + phanSau;
+    }
+    item.body.setAsync(h, { coercionType: Office.CoercionType.Html }, function () { xong(); });
+  });
+}
+
+// ---- Tự chạy khi thư trả lời vừa mở: sửa Tới, CC và chèn nội dung ----
 function khiSoanThu(event) {
   var d = null;
   try {
@@ -81,7 +110,9 @@ function khiSoanThu(event) {
 
   var item = Office.context.mailbox.item;
   item.to.setAsync(d.to, function () {
-    item.cc.setAsync(d.cc, function () { event.completed(); });
+    item.cc.setAsync(d.cc, function () {
+      chenNoiDung(item, d.html, function () { event.completed(); });
+    });
   });
 }
 
