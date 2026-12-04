@@ -8,30 +8,24 @@
 var NGUOI_NHAN = "thiennhan@nanoco.com.vn";
 var TEN_GOI    = "anh Nhân";
 var CHU_KY     = "Văn Hùng";
+var THEM_NGUOI_GUI_VAO_CC = false; // đổi thành true nếu muốn CC cả người gửi email gốc
 // =============================
 
-var daGoi = false;
+var KHOA = "xacnhan_cho";
 
-function bao(msg, loai) {
+Office.onReady(function () {});
+
+function bao(msg) {
   try {
     Office.context.mailbox.item.notificationMessages.replaceAsync("xacnhan", {
-      type: loai || Office.MailboxEnums.ItemNotificationMessageType.ErrorMessage,
+      type: Office.MailboxEnums.ItemNotificationMessageType.ErrorMessage,
       message: String(msg).substring(0, 150)
     });
   } catch (e) {}
 }
-function xoaBao() {
-  try { Office.context.mailbox.item.notificationMessages.removeAsync("xacnhan"); } catch (e) {}
-}
 
-Office.onReady(function () {
-  setTimeout(function () {
-    if (!daGoi) bao("Xác nhận trình: add-in đã tải nhưng nút chưa gọi được chức năng.");
-  }, 4000);
-});
-
+// ---- Bấm nút khi đang đọc email: mở thư Trả lời tất cả trong cùng luồng ----
 function taoXacNhan(event) {
-  daGoi = true;
   var xong = false;
   function ketThuc() { if (!xong) { xong = true; try { event.completed(); } catch (e) {} } }
 
@@ -44,31 +38,29 @@ function taoXacNhan(event) {
     var noiDung = m ? m[1].trim() : tieuDeGoc;
 
     var daCo = {}; daCo[NGUOI_NHAN.toLowerCase()] = true; daCo[toi] = true;
+    var ds = [].concat(item.to || [], item.cc || []);
+    if (THEM_NGUOI_GUI_VAO_CC && item.from) ds.push(item.from);
     var cc = [];
-    [].concat(item.to || [], item.cc || []).forEach(function (r) {
+    ds.forEach(function (r) {
       var e = (r.emailAddress || "").toLowerCase();
       if (e && !daCo[e]) { daCo[e] = true; cc.push(r.emailAddress); }
     });
 
-    var an = noiDung.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-    var data = {
-      toRecipients: [NGUOI_NHAN],
-      ccRecipients: cc,
-      subject: "RE: " + tieuDeGoc,
-      htmlBody: '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">' +
-                "Em chào " + TEN_GOI + ",<br>Em xác nhận khoản TRÌNH " + an +
-                " theo email.<br><br>Em cảm ơn anh,<br>" + CHU_KY + "</div>"
-    };
+    // Ghi nhớ người nhận để sửa lại khi thư trả lời mở ra
+    try { localStorage.setItem(KHOA, JSON.stringify({ to: [NGUOI_NHAN], cc: cc, t: Date.now() })); } catch (e) {}
 
-    if (typeof mailbox.displayNewMessageFormAsync === "function") {
-      mailbox.displayNewMessageFormAsync(data, function (kq) {
-        if (kq.status === Office.AsyncResultStatus.Failed) bao("Xác nhận trình - lỗi mở thư: " + kq.error.message);
-        else xoaBao();
+    var an = noiDung.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    var html = '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">' +
+               "Em chào " + TEN_GOI + ",<br>Em xác nhận khoản TRÌNH " + an +
+               " theo email.<br><br>Em cảm ơn anh,<br>" + CHU_KY + "</div>";
+
+    if (typeof item.displayReplyAllFormAsync === "function") {
+      item.displayReplyAllFormAsync({ htmlBody: html }, function (kq) {
+        if (kq.status === Office.AsyncResultStatus.Failed) bao("Xác nhận trình - lỗi: " + kq.error.message);
         ketThuc();
       });
     } else {
-      mailbox.displayNewMessageForm(data);
-      xoaBao();
+      item.displayReplyAllForm({ htmlBody: html });
       ketThuc();
     }
   } catch (e) {
@@ -77,7 +69,26 @@ function taoXacNhan(event) {
   }
 }
 
-if (Office.actions) Office.actions.associate("taoXacNhan", taoXacNhan);
+// ---- Tự chạy khi thư trả lời vừa mở: sửa lại Tới và CC ----
+function khiSoanThu(event) {
+  var d = null;
+  try {
+    var s = localStorage.getItem(KHOA);
+    if (s) { localStorage.removeItem(KHOA); d = JSON.parse(s); }
+  } catch (e) {}
+
+  if (!d || Date.now() - d.t > 60000) { event.completed(); return; }
+
+  var item = Office.context.mailbox.item;
+  item.to.setAsync(d.to, function () {
+    item.cc.setAsync(d.cc, function () { event.completed(); });
+  });
+}
+
+if (Office.actions) {
+  Office.actions.associate("taoXacNhan", taoXacNhan);
+  Office.actions.associate("khiSoanThu", khiSoanThu);
+}
 </script>
 </head>
 <body></body>
