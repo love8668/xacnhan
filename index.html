@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<script>
+// ====== PHẦN CÓ THỂ SỬA ======
+var NGUOI_NHAN = "thiennhan@nanoco.com.vn";
+var TEN_GOI    = "anh Nhân";
+var CHU_KY     = "Văn Hùng";
+// =============================
+
+Office.onReady(function () {});
+
+function taoXacNhan(event) {
+  try {
+    var mailbox = Office.context.mailbox, item = mailbox.item;
+    var toi = (mailbox.userProfile.emailAddress || "").toLowerCase();
+    var tieuDeGoc = (item.subject || "").normalize("NFC")
+                      .replace(/^((RE|FW|FWD|TR)\s*:\s*)+/i, "").trim();
+    var m = tieuDeGoc.match(/TRÌNH\s+(.*)$/i);
+    var noiDung = m ? m[1].trim() : tieuDeGoc;
+
+    var daCo = {}; daCo[NGUOI_NHAN.toLowerCase()] = true; daCo[toi] = true;
+    var cc = [];
+    [].concat(item.to || [], item.cc || []).forEach(function (r) {
+      var e = (r.emailAddress || "").toLowerCase();
+      if (e && !daCo[e]) { daCo[e] = true; cc.push(r.emailAddress); }
+    });
+
+    var an = noiDung.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    mailbox.displayNewMessageForm({
+      toRecipients: [NGUOI_NHAN],
+      ccRecipients: cc,
+      subject: "RE: " + tieuDeGoc,
+      htmlBody: '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">' +
+                "Em chào " + TEN_GOI + ",<br>Em xác nhận khoản TRÌNH " + an +
+                " theo email.<br><br>Em cảm ơn anh,<br>" + CHU_KY + "</div>"
+    });
+  } catch (e) { console.error(e); }
+  event.completed();
+}
+if (Office.actions) Office.actions.associate("taoXacNhan", taoXacNhan);
+</script>
+</head>
+<body></body>
+</html>
