@@ -46,13 +46,13 @@ function taoXacNhan(event) {
       if (e && !daCo[e]) { daCo[e] = true; cc.push(r.emailAddress); }
     });
 
-    // Ghi nhớ người nhận để sửa lại khi thư trả lời mở ra
     try { localStorage.setItem(KHOA, JSON.stringify({ to: [NGUOI_NHAN], cc: cc, t: Date.now() })); } catch (e) {}
 
     var an = noiDung.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
     var html = '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">' +
-               "Em chào " + TEN_GOI + ",<br>Em xác nhận khoản TRÌNH " + an +
-               " theo email.<br><br>Em cảm ơn anh,<br>" + CHU_KY + "</div>";
+               "Em chào " + TEN_GOI + ",<br><br>" +
+               "Em xác nhận khoản " + an + " theo email.<br><br>" +
+               "Em cảm ơn anh,<br>" + CHU_KY + "</div>";
 
     if (typeof item.displayReplyAllFormAsync === "function") {
       item.displayReplyAllFormAsync({ htmlBody: html }, function (kq) {
